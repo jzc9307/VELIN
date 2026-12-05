@@ -4,6 +4,8 @@ VELIN 0.2.1 build 7 is the first updater-capable build. Existing installations n
 
 From v0.2.2, enable **Download updates automatically** in About to download a verified release when the app is idle. Quit VELIN after it is ready and the helper installs it while the app is closed. The new version opens the next time you launch VELIN. The preference is off by default.
 
+On Mac, v0.2.3 fixes a restart hang in the old app. If v0.2.1 or v0.2.2 gets stuck at **Restarting**, quit or force-quit VELIN and install v0.2.3 from its DMG once. Confirm the new version in About.
+
 Click **Download & restart** to download the platform's prebuilt app. The progress screen shows actual received bytes, supports cancellation, and verifies the signed release descriptor, artifact length and SHA-256 before installing. Stop Listen/Mic, finish the current AI answer and send or clear any question/screenshot draft first; restarting is blocked while they are active. It does not download or install automatically during a meeting.
 
 On Mac, a signed helper validates the app identifier, version/build and the existing local certificate identity, waits for the old process to exit, and replaces only the app bundle contents. Failed replacement validation restores the previous Contents. The previous copy is retained in a hidden `.VELIN-update-….noindex` sibling folder for recovery. A new Developer ID identity requires an explicit migration; this updater does not silently rotate code-signing identities.

@@ -189,7 +189,7 @@ final class Hotkeys {
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
-    let model = AppModel()
+    let model: AppModel
     var window: NSWindow!
     var panel: AssistantPanel!
     var status: NSStatusItem!
@@ -200,6 +200,8 @@ final class Hotkeys {
     private var assistantVisibility = AssistantVisibilityState()
     private var panelTargetFrame: NSRect?
     private var panelResizeTimer: Timer?
+    init(model: AppModel) { self.model = model; super.init() }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(model.config.captureProtection ? .accessory : .regular)
         NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -450,19 +452,18 @@ final class Hotkeys {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if terminating { return .terminateNow }
-        terminating = true; permissionTimer?.invalidate()
-        Task { await model.terminate(); model.updates.installPendingOnQuit(); sender.reply(toApplicationShouldTerminate: true) }
-        return .terminateLater
-    }
-}
+        terminating = true
+        permissionTimer?.invalidate()
 
-@main struct VelinMain {
-    @MainActor static func main() {
-        let app = NSApplication.shared
-        if let other = NSRunningApplication.runningApplications(withBundleIdentifier: "app.velin.assistant").first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
-            other.activate(options: []); return
+        // The helper is launched only after the idle checks and synchronous
+        // save succeed. A deferred AppKit quit can strand the waiting helper.
+        if !model.updates.installed { model.updates.installPendingOnQuit() }
+        if model.updates.installed { return .terminateNow }
+
+        Task {
+            await model.terminate()
+            sender.reply(toApplicationShouldTerminate: true)
         }
-        let delegate = AppDelegate(); app.delegate = delegate
-        withExtendedLifetime(delegate) { app.run() }
+        return .terminateLater
     }
 }

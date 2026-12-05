@@ -4,6 +4,11 @@
 
 No pending changes.
 
+## [0.2.3]
+
+- Fix the Mac update restart getting stuck after the download reaches 100%. VELIN saves changes, starts the signed installer and quits so it can finish.
+- Use the current license filename when building the Mac and Windows packages.
+
 ## [0.2.2]
 
 - Read and edit a saved Presentation Script in the floating assistant. Set the reading text size with A− and A+. The script stays on this device.

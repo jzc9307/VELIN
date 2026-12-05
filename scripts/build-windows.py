@@ -34,14 +34,14 @@ def main():
                 notices.append(f'\n\n## {package} / {path.name}\n\n'+path.read_text(errors='replace'))
     (out/'THIRD-PARTY-NOTICES.txt').write_text('VELIN Windows dependencies and runtime notices\n'+''.join(notices))
     with (out/'THIRD-PARTY-NOTICES.txt').open('a') as stream:
-        for name,path in [('VELIN',ROOT/'LICENSE'),('Legacy VELIN MIT notice',ROOT/'docs/licenses/MIT-legacy.txt'),('whisper.cpp',worker_dir/'WHISPER-LICENSE.txt'),('Windows speech runtime',ROOT/'SpeechWorker/SPEECH-RUNTIME-NOTICES.txt')]:stream.write('\n\n## '+name+'\n\n'+path.read_text())
+        for name,path in [('VELIN',ROOT/'LICENSE.txt'),('Legacy VELIN MIT notice',ROOT/'docs/licenses/MIT-legacy.txt'),('whisper.cpp',worker_dir/'WHISPER-LICENSE.txt'),('Windows speech runtime',ROOT/'SpeechWorker/SPEECH-RUNTIME-NOTICES.txt')]:stream.write('\n\n## '+name+'\n\n'+path.read_text())
     shutil.copy2(out/'THIRD-PARTY-NOTICES.txt',embedded/'THIRD-PARTY-NOTICES.txt')
     run([args.dotnet,'publish',project,'-c','Release','-r','win-x64','--no-restore','-o',str(out),'-p:EnableCompressionInSingleFile=true'],env)
     exe=out/'VELIN.exe';data=exe.read_bytes();pe=inspect(data)
     expected=tuple(map(int,(ROOT/'VERSION').read_text().strip().split('.')))+(int((ROOT/'BUILD_NUMBER').read_text()),)
     if pe['machine']!=0x8664 or pe['subsystem']!=2 or not pe['has_icon'] or expected not in pe['file_versions']:raise SystemExit('Windows x64 GUI/icon/version metadata does not match the release.')
     shutil.copy2(worker,out/'VelinSpeech.exe');shutil.copy2(worker_dir/'WHISPER-LICENSE.txt',out/'WHISPER-LICENSE.txt');
-    shutil.copy2(ROOT/'LICENSE',out/'LICENSE.txt');shutil.copy2(ROOT/'docs/WINDOWS.md',out/'WINDOWS.md')
+    shutil.copy2(ROOT/'LICENSE.txt',out/'LICENSE.txt');shutil.copy2(ROOT/'docs/WINDOWS.md',out/'WINDOWS.md')
     commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
     manifest={'version':(ROOT/'VERSION').read_text().strip(),'build':(ROOT/'BUILD_NUMBER').read_text().strip(),'commit':commit,'sha256':hashlib.sha256(data).hexdigest(),'runtime':'win-x64','runtime_tested':False,'file_version':'.'.join(map(str,expected)),'speech_worker_sha256':hashlib.sha256(worker.read_bytes()).hexdigest()}
     (work/'windows-build.json').write_text(json.dumps(manifest,indent=2)+'\n')
