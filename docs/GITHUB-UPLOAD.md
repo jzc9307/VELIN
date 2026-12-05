@@ -62,4 +62,4 @@ The Windows build remains labeled **preview** until its audio/UI behavior is act
 
 ## In-app update publication
 
-Follow [the updater guide](UPDATES.md). Keep `VELIN-update.json` and the versioned app ZIP/EXE unchanged after packaging. Upload every asset before publishing a stable release as Latest; the startup checker does not use source pushes or draft releases. Users need the updater-capable v0.2.1 build 7 installed once.
+Follow [the updater guide](UPDATES.md). Keep `VELIN-macOS-arm64-appcast.xml`, `VELIN-update.json` and the versioned app ZIP/EXE unchanged after packaging. Upload every asset before publishing a stable release as Latest; the startup checker does not use source pushes or draft releases. Users need the updater-capable v0.2.1 build 7 installed once.

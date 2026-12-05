@@ -8,6 +8,8 @@ internal sealed class AppUpdates:IDisposable
 {
     public event Action? Changed;
     public UpdateManifest? Available {get;private set;}
+    public bool AutomaticUpdates {get;set;}
+    string? attemptedAutomaticVersion;
     public bool Launching {get;private set;}=true;
     public bool Checking {get;private set;}
     public bool Downloading {get;private set;}
@@ -55,7 +57,7 @@ internal sealed class AppUpdates:IDisposable
     }
     public async Task Check()
     {
-        if(Checking||Downloading||Ready)return;Checking=true;Failure=null;Available=null;envelope=null;LatestPublishedVersion=null;LatestPublishedBuild=null;Status="Checking GitHub Releases…";Notify();var started=DateTime.UtcNow;
+        if(Checking||Downloading||Ready)return;attemptedAutomaticVersion=null;Checking=true;Failure=null;Available=null;envelope=null;LatestPublishedVersion=null;LatestPublishedBuild=null;Status="Checking GitHub Releases…";Notify();var started=DateTime.UtcNow;
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(8));
         try{
             using var doc=JsonDocument.Parse(await Small(new Uri("https://api.github.com/repos/jzc9307/VELIN/releases/latest"),timeout.Token));var release=doc.RootElement;
@@ -69,32 +71,41 @@ internal sealed class AppUpdates:IDisposable
             LatestPublishedBuild=manifest.Build;
             if(UpdateManifest.Compare(manifest.Version,manifest.Build,Version,Build)>0){Available=manifest;envelope=signed;Status="A little more clarity is ready.";}else{Available=null;Status="You’re up to date";}
         }catch{Status="Couldn’t check for updates";Failure="GitHub is unavailable or this release could not be authenticated. Try again later.";}
-        finally{var remaining=TimeSpan.FromMilliseconds(550)-(DateTime.UtcNow-started);if(remaining>TimeSpan.Zero)await Task.Delay(remaining);Checking=false;Launching=false;LastChecked=DateTime.Now;Notify();}
+        finally{var remaining=TimeSpan.FromMilliseconds(550)-(DateTime.UtcNow-started);if(remaining>TimeSpan.Zero)await Task.Delay(remaining);Checking=false;Launching=false;LastChecked=DateTime.Now;Notify();await TryAutomaticDownload();}
     }
-    public async Task DownloadAndRestart()
+    public async Task TryAutomaticDownload()
+    {
+        if (!AutomaticUpdates || Checking || Downloading || Ready || Available is not { } release || !CanRestart()) return;
+        var version = $"{release.Version}.{release.Build}";
+        if (attemptedAutomaticVersion == version) return;
+        attemptedAutomaticVersion = version;
+        await DownloadAndRestart(background: true);
+    }
+    public async Task DownloadAndRestart(bool background=false)
     {
         if(installing||Downloading||Available==null||envelope==null)return;if(!CanRestart()){Failure="Stop Listen/Mic, finish the answer, and send or clear your draft before restarting.";Notify();return;}if(Ready){Install();return;}
-        var manifest=Available;Downloading=true;PresentingDownload=true;Progress=0;Failure=null;Status="Downloading VELIN "+manifest.Version+"…";Notify();using var cancel=new CancellationTokenSource(TimeSpan.FromMinutes(15));download=cancel;
+        var manifest=Available;Downloading=true;PresentingDownload=!background;Progress=0;Failure=null;Status="Downloading VELIN "+manifest.Version+"…";Notify();using var cancel=new CancellationTokenSource(TimeSpan.FromMinutes(15));download=cancel;
         try{
             workspace=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VELIN","Updates",Guid.NewGuid()+".noindex");Directory.CreateDirectory(workspace);archive=Path.Combine(workspace,manifest.Windows.Name);
             using var response=await Get(new Uri(manifest.Windows.Url),cancel.Token);await using(var input=await response.Content.ReadAsStreamAsync(cancel.Token))await using(var output=File.Create(archive)){
                 var buffer=new byte[65536];long total=0;var last=DateTime.MinValue;while(true){var count=await input.ReadAsync(buffer,cancel.Token);if(count==0)break;total+=count;if(total>manifest.Windows.Size)throw new IOException("Update download exceeded its signed size.");await output.WriteAsync(buffer.AsMemory(0,count),cancel.Token);Progress=(double)total/manifest.Windows.Size;if((DateTime.UtcNow-last).TotalMilliseconds>100){last=DateTime.UtcNow;Notify();}}
             }
             Status="Verifying your signed update…";Notify();await Task.Run(()=>manifest.VerifyFile(archive,manifest.Windows));cancel.Token.ThrowIfCancellationRequested();Ready=true;
-            if(CanRestart())Install();else{Status="Ready when you are";Failure="Stop Listen and Mic and finish the answer, then install and restart.";}
+            if(background)Status="Downloaded · installs after you quit VELIN";else if(CanRestart())Install();else{Status="Ready when you are";Failure="Stop Listen and Mic and finish the answer, then install and restart.";}
         }catch(OperationCanceledException){Failure="Download cancelled. Your existing app was preserved.";Status="Ready to use";}catch(Exception e){Failure=e.Message;Status="Couldn’t install this update";}finally{Downloading=false;download=null;Notify();}
     }
-    void Install()
+    public void InstallPendingOnQuit(){if(AutomaticUpdates&&Ready&&CanRestart())Install(false);}
+    void Install(bool relaunch=true)
     {
         if(installing||!CanRestart()||workspace==null||archive==null||envelope==null)return;
         try{
             var target=Environment.ProcessPath!;var folder=Path.GetDirectoryName(target)!;var probe=Path.Combine(folder,".velin-write-check-"+Guid.NewGuid());File.WriteAllText(probe,"");File.Delete(probe);
-            var helper=Path.Combine(workspace,"VELINUpdater.exe");if(!File.Exists(helper))File.Copy(target,helper);else if(!SHA256.HashData(File.ReadAllBytes(helper)).SequenceEqual(SHA256.HashData(File.ReadAllBytes(target))))throw new IOException("The staged updater changed. Download again.");var plan=new UpdateInstallPlan(target,Environment.ProcessId,Version,Build,envelope,archive,workspace);var planPath=Path.Combine(workspace,"plan.json");File.WriteAllText(planPath,JsonSerializer.Serialize(plan));
-            var start=new ProcessStartInfo(helper){UseShellExecute=false};start.ArgumentList.Add("--apply-update");start.ArgumentList.Add(planPath);PrepareRestart();Process.Start(start);installing=true;Status="Restarting into your new version…";Restart();
+            var helper=Path.Combine(workspace,"VELINUpdater.exe");if(!File.Exists(helper))File.Copy(target,helper);else if(!SHA256.HashData(File.ReadAllBytes(helper)).SequenceEqual(SHA256.HashData(File.ReadAllBytes(target))))throw new IOException("The staged updater changed. Download again.");var plan=new UpdateInstallPlan(target,Environment.ProcessId,Version,Build,envelope,archive,workspace,relaunch);var planPath=Path.Combine(workspace,"plan.json");File.WriteAllText(planPath,JsonSerializer.Serialize(plan));
+            var start=new ProcessStartInfo(helper){UseShellExecute=false};start.ArgumentList.Add("--apply-update");start.ArgumentList.Add(planPath);PrepareRestart();Process.Start(start);installing=true;Status="Restarting into your new version…";if(relaunch)Restart();
         }catch(Exception e){Failure=e.Message;Status="Move VELIN to a writable folder before updating.";Notify();}
     }
     public void Cancel(){download?.Cancel();PresentingDownload=false;Notify();}
     public void Dismiss(){PresentingDownload=false;Notify();}
     public void Dispose(){download?.Cancel();http.Dispose();}
 }
-internal sealed record UpdateInstallPlan(string Target,int ParentPID,string CurrentVersion,int CurrentBuild,byte[] Envelope,string Archive,string Workspace);
+internal sealed record UpdateInstallPlan(string Target,int ParentPID,string CurrentVersion,int CurrentBuild,byte[] Envelope,string Archive,string Workspace,bool Relaunch=true);

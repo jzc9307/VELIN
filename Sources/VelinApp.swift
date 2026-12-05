@@ -49,7 +49,10 @@ struct OverlayView: View {
         return model.session.messages[..<index].last(where: { $0.role == "user" })
     }
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .top) {
+            if model.config.mode == .presentation {
+                PresentationScriptView(model: model, close: close).transition(.opacity)
+            } else {
             VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 AssistantInput(text: $model.prompt,
@@ -74,7 +77,7 @@ struct OverlayView: View {
                     .help("Hidden mode hides the Dock and menu-bar icons and requests capture exclusion. Use ⌃⌥Space to reopen the bar; click the eye again to restore the icons.")
                 Button { model.toggleListening() } label: { HStack(spacing: 5) { Image(systemName: "waveform").font(.system(size: 14)); Text(model.startingAudio ? "Starting…" : model.recording ? clockText(model.elapsed) : "Listen").font(.system(size: 11, weight: .medium)).monospacedDigit() }.lineLimit(1).fixedSize().foregroundStyle(model.recording ? Ink.mint : Ink.muted) }.buttonStyle(IconPress()).disabled(model.startingAudio).help("Start / stop listening · ⌃⌥L")
                 Button { model.toggleMicrophone() } label: { Image(systemName: model.startingDictation ? "ellipsis" : model.dictating ? "mic.fill" : "mic").font(.system(size: 13)).foregroundStyle(model.dictating ? Ink.mint : Ink.muted) }.buttonStyle(IconPress()).disabled(model.startingDictation).help(model.dictating ? "Stop mic dictation" : "Mic: dictate into your question").accessibilityLabel(model.dictating ? "Stop mic dictation" : model.startingDictation ? "Starting mic dictation" : "Start mic dictation")
-                Menu { ForEach(AssistantMode.allCases) { mode in Button(mode.rawValue) { model.config.mode = mode; model.session.mode = mode; model.saveConfig() } } } label: { OverlayMenuLabel(title: model.config.mode.rawValue, width: 112, icon: "square.grid.2x2") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().modifier(OverlayMenuChrome())
+                Menu { ForEach(AssistantMode.allCases) { mode in Button(mode.rawValue) { model.selectMode(mode) } } } label: { OverlayMenuLabel(title: model.config.mode.rawValue, width: 112, icon: "square.grid.2x2") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().modifier(OverlayMenuChrome())
                 Menu { ForEach(model.config.profiles) { profile in Button("\(profile.name) · \(profile.provider.rawValue)") { model.config.activeProfileID = profile.id; model.saveConfig() } }; Divider(); Button("AI Connections…") { model.page = "AI Connections"; model.openMain() } } label: { OverlayMenuLabel(title: model.activeProfile?.provider.rawValue ?? "Connect AI", width: 84, icon: "circle.hexagongrid") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().modifier(OverlayMenuChrome())
                 Spacer(minLength: 0)
                 Button { model.page = "History"; model.openMain() } label: { Image(systemName: "clock.arrow.circlepath").font(.system(size: 12)) }.accessibilityLabel("History").buttonStyle(IconPress()).help("Open session history")
@@ -103,7 +106,9 @@ struct OverlayView: View {
             }
 
             if let error = model.error { HStack { Image(systemName: "exclamationmark.circle"); Text(error).lineLimit(2).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading); Button("Dismiss") { model.error = nil }.buttonStyle(IconPress()) }.font(.system(size: 10)).foregroundStyle(Color(hex: 0xF1BA9E)).padding(10).background(Ink.background.opacity(model.config.overlayOpacity)) }
+            }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: model.config.mode)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: sectionState)
             .clipShape(RoundedRectangle(cornerRadius: 19))
             .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(LinearGradient(colors: [Ink.mint.opacity(0.3), .white.opacity(0.08), Ink.lilac.opacity(0.22)], startPoint: .topLeading, endPoint: .bottomTrailing)))
@@ -215,7 +220,7 @@ final class Hotkeys {
             window.center()
         }
         UserDefaults.standard.set(true, forKey: "compactWorkspaceFrameV1")
-        panel = AssistantPanel(contentRect: NSRect(x: 0, y: 0, width: 660, height: 120), styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel = AssistantPanel(contentRect: NSRect(x: 0, y: 0, width: 660, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         panel.onDismiss = { [weak self] in self?.hidePanel() }; panel.title = "VELIN Assistant"; panel.isFloatingPanel = true; panel.becomesKeyOnlyIfNeeded = false; panel.level = .floating; panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .fullScreenDisallowsTiling]
@@ -238,6 +243,15 @@ final class Hotkeys {
         baseSections.combineLatest(listeningSection, model.$audioWarning.map { !$0.isEmpty }.removeDuplicates())
             .receive(on: RunLoop.main)
             .sink { [weak self] _, _, _ in self?.resizePanel() }.store(in: &subscriptions)
+        model.$config.map { $0.mode }.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] mode in
+            guard let self else { return }
+            self.model.overlayExpanded = false
+            if mode == .presentation {
+                self.model.cancelAnswer()
+                Task { await self.model.stopListening(); await self.model.stopDictation() }
+            }
+            self.resizePanel()
+        }.store(in: &subscriptions)
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
             .receive(on: RunLoop.main).sink { [weak self] _ in
                 guard let self, self.assistantVisibility.targetVisible else { return }
@@ -245,6 +259,8 @@ final class Hotkeys {
                 // without activating VELIN or reopening an intentionally hidden bar.
                 self.panel.orderFrontRegardless()
             }.store(in: &subscriptions)
+        model.updates.automaticUpdates = model.config.automaticUpdates
+        model.$config.map { $0.automaticUpdates }.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] value in self?.model.updates.automaticUpdates = value; self?.model.updates.automaticDownloadIfNeeded() }.store(in: &subscriptions)
         model.updates.canRestart = { [weak self] in guard let model = self?.model else { return false }; return !model.recording && !model.startingAudio && !model.dictating && !model.startingDictation && !model.generating && model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.pendingImage == nil }
         model.updates.prepareRestart = { [weak self] in guard let self else { throw UpdateError.invalid("VELIN is no longer available for updating.") }; try self.model.prepareForUpdate() }
         model.updates.restart = { NSApp.terminate(nil) }
@@ -266,7 +282,7 @@ final class Hotkeys {
         }
         let conflicts = hotkeys.register()
         if !conflicts.isEmpty { model.notice = "Shortcut unavailable: \(conflicts.joined(separator: ", ")). Reopen VELIN.app to use the workspace controls." }
-        permissionTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in Task { @MainActor in self?.model.refreshPermissions() } }
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in Task { @MainActor in self?.model.refreshPermissions(); self?.model.updates.automaticDownloadIfNeeded() } }
         window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
     func resizePanel() {
@@ -276,7 +292,7 @@ final class Hotkeys {
         let target = AssistantPanelGeometry.frame(current: old, screen: screen,
             listening: model.showLiveAudio,
             expanded: model.overlayExpanded, image: model.pendingImage != nil,
-            error: model.error != nil, warning: !model.audioWarning.isEmpty)
+            error: model.error != nil, warning: !model.audioWarning.isEmpty, presentation: model.config.mode == .presentation)
         guard target != panelTargetFrame else { return }
         panelTargetFrame = target
         panelResizeTimer?.invalidate(); panelResizeTimer = nil
@@ -435,7 +451,7 @@ final class Hotkeys {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if terminating { return .terminateNow }
         terminating = true; permissionTimer?.invalidate()
-        Task { await model.terminate(); sender.reply(toApplicationShouldTerminate: true) }
+        Task { await model.terminate(); model.updates.installPendingOnQuit(); sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
 }

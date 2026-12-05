@@ -69,6 +69,16 @@ def dmg():
     with tempfile.TemporaryDirectory(prefix='velin-dmg-') as tmp:
         run(['ditto','--noextattr','--norsrc',str(app),tmp+'/VELIN.app']);pathlib.Path(tmp,'Applications').symlink_to('/Applications')
         pathlib.Path(tmp,'INSTALL.txt').write_text('VELIN '+version()+'\n\nDrag VELIN.app to Applications, then eject this disk image.\nOpen VELIN from Applications and follow setup.\nThe app is free. AI API usage is billed by your chosen provider.\nThis local release is self-signed and not Apple-notarized.\n')
+        pathlib.Path(tmp,'START HERE - Install.md').write_text(
+            f'# Install VELIN {version()}\n\n'
+            'Requires macOS 14 or later on Apple Silicon.\n\n'
+            '1. Drag VELIN.app to Applications.\n'
+            '2. Eject the disk image and open VELIN from Applications.\n'
+            '3. Open About to check for updates or enable automatic downloads.\n\n'
+            'This build uses a local code signature. Apple has not notarized it.\n\n'
+            f'[Official releases and checksums](https://github.com/jzc9307/VELIN/releases/tag/v{version()})\n'
+        )
+        shutil.copy2(ROOT/'LICENSE.txt',pathlib.Path(tmp,'LICENSE.txt'))
         run(['hdiutil','create','-volname',f'VELIN {version()}','-srcfolder',tmp,'-ov','-format','UDZO',str(dest)])
     print(dest);return dest
 def package():
@@ -84,7 +94,7 @@ def package():
             if pathlib.Path(name).name!=name or hashlib.sha256((export/name).read_bytes()).hexdigest()!=digest:raise SystemExit('Existing package checksum mismatch. Inspect the archive before proceeding.')
         print('Reusing verified package: '+str(export));return
     if out.exists():
-        allowed=lambda p:p.is_file() and (p.name in ('SHA256SUMS.txt','manifest.json','NOTES.md','VELIN-update.json') or re.fullmatch(r'VELIN-[0-9.]+-(?:macOS-arm64|Windows-x64|source)\.(?:zip|dmg|exe)',p.name))
+        allowed=lambda p:p.is_file() and (p.name in ('SHA256SUMS.txt','manifest.json','NOTES.md','LICENSE.txt','VELIN-update.json','VELIN-macOS-arm64-appcast.xml') or re.fullmatch(r'VELIN-[0-9.]+-(?:macOS-arm64|Windows-x64|source)\.(?:zip|dmg|exe)',p.name))
         if not all(allowed(p) for p in out.iterdir()):raise SystemExit('Unexpected release-staging files; review them before packaging.')
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -109,13 +119,15 @@ def package():
         with zipfile.ZipFile(out/f'VELIN-{v}-Windows-x64.zip','w',zipfile.ZIP_DEFLATED) as archive:
             for name in ['VELIN.exe','VelinSpeech.exe','WHISPER-LICENSE.txt','WINDOWS.md','THIRD-PARTY-NOTICES.txt','LICENSE.txt']:archive.write(build_dir/name,'VELIN/'+name)
     run([sys.executable,str(ROOT/'scripts/generate-update.py'),str(out)])
+    run([sys.executable,str(ROOT/'scripts/generate-appcast.py'),str(out)])
+    shutil.copy2(ROOT/'LICENSE.txt',out/'LICENSE.txt')
     sums=[]
     for p in sorted(out.iterdir()):
-        if p.suffix in ('.zip','.dmg','.exe') or p.name=='VELIN-update.json':sums.append(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name)
+        if p.suffix in ('.zip','.dmg','.exe') or p.name in ('VELIN-update.json','VELIN-macOS-arm64-appcast.xml','LICENSE.txt'):sums.append(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name)
     (out/'SHA256SUMS.txt').write_text('\n'.join(sums)+'\n')
     (out/'manifest.json').write_text(json.dumps({'version':v,'build':(ROOT/'BUILD_NUMBER').read_text().strip(),'commit':run(['git','rev-parse','HEAD']),'platforms':['macOS-arm64','Windows-x64-preview'],'windows_runtime_tested':False},indent=2)+'\n')
     entry=next(x for x in catalog() if x['version']==v)
-    notes='# VELIN '+v+'\n\n**Free and open source. No VELIN subscription.** AI provider API usage is billed separately.\n\n'+entry.get('notes','')+'\n\nApple Silicon · macOS 14+. Continuous local speech requires macOS 27 and a supported language; other systems use the legacy path. This build is locally self-signed, not Developer ID signed or Apple-notarized.\n\nWindows 11 x64 preview: portable, self-contained EXE (ZIP includes guide and notices). Unsigned; cross-compiled on macOS. Windows runtime/audio/UI testing remains required; it is not full Mac feature parity.\n'
+    notes='# VELIN '+v+'\n\n**Free to use. No VELIN subscription.** AI provider API usage is billed separately.\n\n'+entry.get('notes','')+'\n\nApple Silicon · macOS 14+. Continuous local speech requires macOS 27 and a supported language; other systems use the legacy path. This build is locally self-signed, not Developer ID signed or Apple-notarized.\n\nWindows 11 x64 preview: portable, self-contained EXE (ZIP includes guide and notices). Unsigned; cross-compiled on macOS. Windows runtime/audio/UI testing remains required; it is not full Mac feature parity.\n'
     (out/'NOTES.md').write_text(notes)
     export=project()/'outputs'/('v'+v);export.mkdir(parents=True,exist_ok=True)
     for item in out.iterdir():shutil.copy2(item,export/item.name)
@@ -128,7 +140,7 @@ def publish(dry=False):
     if not re.fullmatch(r'(?:https://github.com/|git@github.com:)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?',remote):raise SystemExit('Set the intended GitHub origin first.')
     v=version();tag='v'+v;history=catalog();entry=next(x for x in history if x['version']==v)
     if entry.get('url'):raise SystemExit('This version is already published. Preserve it and prepare a new version.')
-    if dry:print(f'Will push main and annotated {tag}, upload DMG/ZIP/source/checksums to a draft, then publish it as Latest. Origin: {remote}');return
+    if dry:print(f'Will push main and annotated {tag}, upload DMG, ZIPs, EXE, appcast, signed JSON, license and checksums to a draft, then publish it as Latest. Origin: {remote}');return
     if run(['git','branch','--show-current'])!='main':raise SystemExit('Publish from main.')
     run(['gh','auth','status'])
     remote_tag=run(['git','ls-remote','--tags','origin',f'refs/tags/{tag}^{{}}'])
@@ -142,7 +154,7 @@ def publish(dry=False):
         notes=out/'NOTES.md';notes.write_text(entry.get('notes','Initial VELIN release.'))
         run(['gh','release','create',tag,'--draft','--title',f'VELIN {v}','--notes-file',str(notes)])
     elif not json.loads(result.stdout)['isDraft']:raise SystemExit('Release already published. Inspect it before proceeding; assets were not overwritten.')
-    assets=[str(p) for p in out.iterdir() if p.suffix in ('.dmg','.zip','.exe') or p.name in ('SHA256SUMS.txt','VELIN-update.json')]
+    assets=[str(p) for p in out.iterdir() if p.suffix in ('.dmg','.zip','.exe') or p.name in ('SHA256SUMS.txt','VELIN-update.json','VELIN-macOS-arm64-appcast.xml','LICENSE.txt')]
     existing=json.loads(run(['gh','release','view',tag,'--json','assets']))['assets'];names={a['name'] for a in existing}
     for asset in assets:
         if pathlib.Path(asset).name not in names:run(['gh','release','upload',tag,asset])

@@ -161,7 +161,7 @@ struct PreferencesView: View {
             } }
             Card { VStack(alignment: .leading, spacing: 14) {
                 Text("Assistant mode").font(.system(size: 16, weight: .medium))
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145))], spacing: 8) { ForEach(AssistantMode.allCases) { mode in Button { model.config.mode = mode; model.session.mode = mode; model.saveConfig() } label: { Label(mode.rawValue, systemImage: mode.icon).font(.system(size: 12)).frame(maxWidth: .infinity, minHeight: 38).foregroundStyle(model.config.mode == mode ? Ink.mint : Ink.muted) }.buttonStyle(Press(primary: false)) } }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145))], spacing: 8) { ForEach(AssistantMode.allCases) { mode in Button { model.selectMode(mode) } label: { Label(mode.rawValue, systemImage: mode.icon).font(.system(size: 12)).frame(maxWidth: .infinity, minHeight: 38).foregroundStyle(model.config.mode == mode ? Ink.mint : Ink.muted) }.buttonStyle(Press(primary: false)) } }
                 Text("Built-in behavior").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.mint)
                 Text(model.config.mode.instruction).font(.system(size: 12)).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
                 Text(model.config.mode.rawValue + " instructions").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.mint)
@@ -318,9 +318,13 @@ struct AboutView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Your context. Your AI. Your Mac.").font(.system(size: 22, weight: .regular, design: .serif))
                     Text("Native SwiftUI & AppKit · Apple Silicon").font(.system(size: 12)).foregroundStyle(Ink.muted)
-                    Text("Free and open source. No VELIN subscription.").font(.system(size: 12)).foregroundStyle(Ink.mint)
+                    Text("Free to use. No VELIN subscription.").font(.system(size: 12)).foregroundStyle(Ink.mint)
                 }
             } }
+            Card { VStack(alignment: .leading, spacing: 10) {
+                Toggle("Download updates automatically", isOn: $model.config.automaticUpdates).tint(Ink.mint)
+                Text("Optional. Verified updates download when VELIN is idle and install after you quit. Your call is never interrupted. Turn this off to keep using Download & restart.").font(.system(size: 11)).foregroundStyle(Ink.muted)
+            } }.onChange(of: model.config.automaticUpdates) { _, _ in model.saveConfig() }
             AboutUpdateStatus(updates: model.updates, busy: model.recording || model.startingAudio || model.dictating || model.startingDictation || model.generating || !model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.pendingImage != nil)
             Card { VStack(alignment: .leading, spacing: 13) {
                 Label("What’s new in v" + model.updates.currentVersion, systemImage: "sparkles").font(.system(size: 16, weight: .semibold))
@@ -330,6 +334,11 @@ struct AboutView: View {
                 Text("Always within reach").font(.system(size: 16, weight: .medium))
                 shortcut("Show / hide assistant", "⌃ ⌥ Space"); shortcut("Move visible assistant", "⌘ + Arrow keys"); shortcut("Ask from conversation", "⌃ ⌥ Return"); shortcut("Start / stop listening", "⌃ ⌥ L"); shortcut("Attach screenshot", "⌃ ⌥ S")
                 Text("Global shortcuts use macOS hotkey registration and do not require Accessibility access. Escape closes the assistant. Press ⌘, to open AI connections.").font(.system(size: 11)).foregroundStyle(Ink.muted)
+            } }
+            Card { VStack(alignment: .leading, spacing: 10) {
+                Text("Copyright & license").font(.system(size: 15, weight: .semibold))
+                Text("Copyright © 2026 jzc9307. All rights reserved.").font(.system(size: 12)).foregroundStyle(Ink.mint)
+                Text("VELIN v0.2.2 and later: free to use under the included license. New VELIN material may not be copied, modified or redistributed without permission. Earlier MIT-licensed material and third-party components retain their original licenses.").font(.system(size: 11)).foregroundStyle(Ink.muted).lineSpacing(4).textSelection(.enabled)
             } }
             Card { VStack(alignment: .leading, spacing: 10) {
                 Text("Independent, early software").font(.system(size: 15, weight: .medium))

@@ -193,14 +193,20 @@ import ScreenCaptureKit
             } catch { connectionResult = error.localizedDescription }
         }
     }
+    func selectMode(_ mode: AssistantMode) {
+        config.mode = mode
+        if mode != .presentation { session.mode = mode }
+        saveConfig()
+    }
     func startListening() {
-        guard !recording, !startingAudio else { return }
+        guard config.mode != .presentation, !recording, !startingAudio else { return }
         startingAudio = true; error = nil; liveTranscriptPreview = ""; audioWarning = ""; refreshPermissions(); showOverlay()
         Task { [self] in
             defer { startingAudio = false }
             do {
                 var computerConfig = config; computerConfig.microphone = false; computerConfig.systemAudio = true
                 try await audio.start(config: computerConfig)
+                guard config.mode != .presentation else { await audio.stop(); return }
                 recording = true; sessionTab = "Conversation"; durationBeforeRecording = session.duration; activeStarted = Date()
                 timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                     Task { @MainActor in guard let self, let start = self.activeStarted else { return }; self.elapsed = self.durationBeforeRecording + Date().timeIntervalSince(start); self.session.duration = self.elapsed }
@@ -216,8 +222,9 @@ import ScreenCaptureKit
         activeStarted = nil
         await audio.stop(); partials = [:]; persistSession()
     }
-    func toggleListening() { if recording { Task { await stopListening() } } else { startListening() } }
+    func toggleListening() { guard config.mode != .presentation else { return }; if recording { Task { await stopListening() } } else { startListening() } }
     func toggleMicrophone() {
+        guard config.mode != .presentation else { return }
         guard !startingDictation else { return }
         if dictating { Task { await stopDictation() }; return }
         refreshPermissions()
@@ -228,6 +235,7 @@ import ScreenCaptureKit
             do {
                 var micConfig = config; micConfig.microphone = true; micConfig.systemAudio = false
                 try await dictationAudio.start(config: micConfig)
+                guard config.mode != .presentation else { await dictationAudio.stop(); return }
                 dictating = true; dictationStatus = "Dictating into your question"; promptFocusToken &+= 1
             } catch { await dictationAudio.stop(); dictating = false; self.error = "Mic dictation: " + error.localizedDescription }
         }
@@ -250,6 +258,7 @@ import ScreenCaptureKit
         notice = "Screenshot ready. Type a question, then press Enter to send."
     }
     func capture() {
+        guard config.mode != .presentation else { return }
         guard !generating else { return }
         Task { do { attachScreenshot(try await ScreenCapture.screenshot()) } catch { self.error = error.localizedDescription } }
     }
@@ -259,6 +268,7 @@ import ScreenCaptureKit
         ask("Yes, continue", continuation: displayed)
     }
     func ask(_ question: String? = nil, notes: Bool = false, continuation: String? = nil) {
+        guard config.mode != .presentation else { return }
         guard !generating else { return }
         guard let profile = activeProfile else { page = "AI Connections"; openMain(); error = "Add and select an AI connection first."; return }
         let text = (question ?? prompt).trimmingCharacters(in: .whitespacesAndNewlines)

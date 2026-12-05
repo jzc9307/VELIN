@@ -9,6 +9,13 @@ import CryptoKit
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/update-vector.json")
         let data = try Data(contentsOf: fixture), object = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         let publicKey = object["publicKey"] as! String, envelope = try JSONSerialization.data(withJSONObject: object["envelope"]!)
+        let feed = Data(("<rss xmlns:velin=\"https://velin.app/updates/v1\"><channel><item><velin:signedManifest>" + envelope.base64EncodedString() + "</velin:signedManifest></item></channel></rss>").utf8)
+        let extracted = try UpdateFeed.envelope(feed)
+        try check(extracted == envelope, "XML appcast carries the original signed descriptor without changing trust")
+        try rejected("XML appcast rejects external entity declarations") { _ = try UpdateFeed.envelope(Data("<!DOCTYPE rss [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><rss/>".utf8)) }
+        let oldPlan = Data("{\"target\":\"/tmp/VELIN.app\",\"parentPID\":1,\"currentVersion\":\"0.2.1\",\"currentBuild\":7,\"envelope\":\"\",\"archive\":\"/tmp/a.zip\",\"workspace\":\"/tmp\"}".utf8)
+        var plan = try JSONDecoder().decode(UpdateInstallPlan.self, from: oldPlan); try check(plan.relaunch != false, "Legacy update plans retain manual relaunch behavior")
+        plan.relaunch = false; try check(try JSONDecoder().decode(UpdateInstallPlan.self, from: JSONEncoder().encode(plan)).relaunch == false, "Install-on-quit plan keeps relaunch disabled")
         let release = try UpdateManifest.verified(envelope, publicKey: publicKey)
         try check(release.version == "0.2.2" && release.build == 8, "P-256 signed fixture verifies in native CryptoKit")
         try rejected("A release signed by an unknown key is rejected") { _ = try UpdateManifest.verified(envelope) }

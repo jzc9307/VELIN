@@ -34,7 +34,7 @@ def main():
                 notices.append(f'\n\n## {package} / {path.name}\n\n'+path.read_text(errors='replace'))
     (out/'THIRD-PARTY-NOTICES.txt').write_text('VELIN Windows dependencies and runtime notices\n'+''.join(notices))
     with (out/'THIRD-PARTY-NOTICES.txt').open('a') as stream:
-        for name,path in [('VELIN',ROOT/'LICENSE'),('whisper.cpp',worker_dir/'WHISPER-LICENSE.txt'),('Windows speech runtime',ROOT/'SpeechWorker/SPEECH-RUNTIME-NOTICES.txt')]:stream.write('\n\n## '+name+'\n\n'+path.read_text())
+        for name,path in [('VELIN',ROOT/'LICENSE'),('Legacy VELIN MIT notice',ROOT/'docs/licenses/MIT-legacy.txt'),('whisper.cpp',worker_dir/'WHISPER-LICENSE.txt'),('Windows speech runtime',ROOT/'SpeechWorker/SPEECH-RUNTIME-NOTICES.txt')]:stream.write('\n\n## '+name+'\n\n'+path.read_text())
     shutil.copy2(out/'THIRD-PARTY-NOTICES.txt',embedded/'THIRD-PARTY-NOTICES.txt')
     run([args.dotnet,'publish',project,'-c','Release','-r','win-x64','--no-restore','-o',str(out),'-p:EnableCompressionInSingleFile=true'],env)
     exe=out/'VELIN.exe';data=exe.read_bytes();pe=inspect(data)

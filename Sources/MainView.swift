@@ -15,7 +15,7 @@ struct MainView: View {
                             Spacer()
                             if model.recording { Pill(text: "LISTENING · \(clockText(model.elapsed))") }
                             else { Text("YOUR SPACE TO THINK").font(.system(size: 9, weight: .medium)).tracking(1.7).foregroundStyle(Ink.muted.opacity(0.6)) }
-                            Button { model.showOverlay() } label: { Label("Assistant", systemImage: "rectangle.topthird.inset.filled") }.buttonStyle(IconPress())
+                            Button { model.showOverlay() } label: { Label("Assistant", systemImage: "rectangle.topthird.inset.filled") }.buttonStyle(IconPress()).focusEffectDisabled()
                         }.padding(.horizontal, 30).frame(height: 32)
                         Rectangle().fill(Ink.line).frame(height: 1)
                         content.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -201,7 +201,7 @@ struct ChatView: View {
                     Button { model.capture() } label: { Label("Screen", systemImage: "viewfinder") }.disabled(model.generating)
                     Button { model.toggleListening() } label: { Label(model.recording ? "Stop" : "Listen", systemImage: "waveform").foregroundStyle(model.recording ? Ink.mint : Ink.muted) }.disabled(model.startingAudio)
                     Button { model.toggleMicrophone() } label: { Label(model.dictating ? "Stop mic" : "Mic", systemImage: model.dictating ? "mic.fill" : "mic").foregroundStyle(model.dictating ? Ink.mint : Ink.muted) }.disabled(model.startingDictation)
-                    Menu { ForEach(AssistantMode.allCases) { mode in Button(mode.rawValue) { model.config.mode = mode; model.session.mode = mode; model.saveConfig() } } } label: { Label(model.config.mode.rawValue, systemImage: model.config.mode.icon) }.menuStyle(.borderlessButton).fixedSize()
+                    Menu { ForEach(AssistantMode.allCases) { mode in Button(mode.rawValue) { model.selectMode(mode) } } } label: { Label(model.config.mode.rawValue, systemImage: model.config.mode.icon) }.menuStyle(.borderlessButton).fixedSize()
                     Spacer(minLength: 0)
                     if compact { Text("⌃⌥↵").font(.system(size: 10, design: .monospaced)) }
                 }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Ink.muted)

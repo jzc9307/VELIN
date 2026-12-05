@@ -4,6 +4,14 @@
 
 No pending changes.
 
+## [0.2.2]
+
+- Read and edit a saved Presentation Script in the floating assistant. Set the reading text size with A− and A+. The script stays on this device.
+- Keep the floating assistant at a consistent width. Switch between script and conversation with an anchored animation. Remove the oversized system focus ring from the workspace Assistant button.
+- Turn on automatic updates in About to download a verified update while idle and install it after quitting. The update waits for the old app to close and does not reopen it.
+- Read the copyright notice directly in About. VELIN remains free to use under the included v0.2.2 license.
+- See the live conversation workflow in the new 1280 × 640 README banner.
+
 ## [0.2.1]
 
 - Show installed version/build, latest public release, last check time and Refresh in About. Bundle this installed version’s release notes for offline viewing, with a verified update action when available.

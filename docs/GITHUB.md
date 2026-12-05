@@ -22,11 +22,11 @@ The 0.1.0 baseline is local and archived; 0.1.1 has a verified published macOS r
 
 ## GitHub appearance
 
-Suggested description: “A free, open-source macOS and Windows personal AI workspace with live transcription, screenshot questions, local meeting notes, and five secure bring-your-own-key connections.”
+Suggested description: “A free-to-use macOS and Windows personal AI workspace with live transcription, screenshot questions, local meeting notes, and five secure bring-your-own-key connections.”
 
 Suggested topics: macos, windows, dotnet, winforms, swift, swiftui, appkit, ai-assistant, meeting-notes, speech-recognition, screen-capture, bring-your-own-key, apple-silicon.
 
-The repository owner's avatar is separate from the app logo and README. `Resources/icon.png` is the app/avatar artwork; docs/assets/readme-banner.svg is the original banner. Setting a profile avatar or repository visibility is a separate user choice.
+The repository owner's avatar is separate from the app logo and README. `Resources/icon.png` is the app/avatar artwork; `docs/assets/VELIN-banner-1280x640.png` is the current illustrated README banner (under 1 MB); the original `docs/assets/readme-banner.svg` is preserved. Setting a profile avatar or repository visibility is a separate user choice.
 
 ## Signed in-app updates
 

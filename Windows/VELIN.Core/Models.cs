@@ -25,6 +25,9 @@ public sealed class Settings {
     public List<Profile> Profiles { get; set; } = [];
     public Guid? ActiveProfileId { get; set; }
     public string Mode { get; set; } = "Meeting";
+    public string PresentationScript {get;set;}="";
+    public int ScriptFontSize {get;set;}=22;
+    public bool AutomaticUpdates {get;set;}=false;
     public string Instructions { get; set; } = "";
     public string Language { get; set; } = "en-US";
     public bool Microphone { get; set; } = false;
@@ -49,7 +52,7 @@ public sealed class Settings {
 public sealed class ContextFile { public Guid Id {get;set;}=Guid.NewGuid();public string Name {get;set;}="";public string Text {get;set;}=""; }
 public sealed class ModeContext { public string Instructions {get;set;}="";public string OutputLanguage {get;set;}="Match the conversation";public List<ContextFile> Files {get;set;}=[]; }
 public static class Modes {
-    public static readonly string[] Names=["General","Meeting","Interview","Behavioral Interview","Coding Interview","System Design","Case Interview","Recruiter Screen","Recruiting","Team Meet","Lecture","Coding","Study","Sales","Custom"];
+    public static readonly string[] Names=["Presentation Script","General","Meeting","Interview","Behavioral Interview","Coding Interview","System Design","Case Interview","Recruiter Screen","Recruiting","Team Meet","Lecture","Coding","Study","Sales","Custom"];
     public static string Instruction(string mode)=>mode switch {
         "General" => "Give a useful, direct answer. Keep it concise unless more detail is requested.",
         "Meeting" => "Help with the current discussion. Lead with a short direct answer that is easy to say aloud. Do not invent commitments or personal experience.",

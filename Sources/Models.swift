@@ -75,13 +75,14 @@ struct AIProfile: Identifiable, Codable, Equatable {
 }
 
 enum AssistantMode: String, Codable, CaseIterable, Identifiable {
-    case general = "General", meeting = "Meeting", interview = "Interview", behavioralInterview = "Behavioral Interview", codingInterview = "Coding Interview", systemDesign = "System Design", caseInterview = "Case Interview", recruiterScreen = "Recruiter Screen", recruiting = "Recruiting", teamMeet = "Team Meet", lecture = "Lecture", coding = "Coding", study = "Study", sales = "Sales", custom = "Custom"
+    case presentation = "Presentation Script", general = "General", meeting = "Meeting", interview = "Interview", behavioralInterview = "Behavioral Interview", codingInterview = "Coding Interview", systemDesign = "System Design", caseInterview = "Case Interview", recruiterScreen = "Recruiter Screen", recruiting = "Recruiting", teamMeet = "Team Meet", lecture = "Lecture", coding = "Coding", study = "Study", sales = "Sales", custom = "Custom"
     var id: String { rawValue }
     var icon: String {
-        switch self { case .general: return "sparkles"; case .meeting: return "person.2"; case .coding: return "chevron.left.forwardslash.chevron.right"; case .study: return "book"; case .sales: return "chart.line.uptrend.xyaxis"; case .custom: return "slider.horizontal.3"; case .interview: return "graduationcap"; case .behavioralInterview: return "bubble.left.and.bubble.right"; case .codingInterview: return "curlybraces"; case .systemDesign: return "cpu"; case .caseInterview: return "chart.bar.xaxis"; case .recruiterScreen: return "person.crop.rectangle.badge.checkmark"; case .recruiting: return "briefcase"; case .teamMeet: return "video"; case .lecture: return "books.vertical" }
+        switch self { case .presentation: return "text.alignleft"; case .general: return "sparkles"; case .meeting: return "person.2"; case .coding: return "chevron.left.forwardslash.chevron.right"; case .study: return "book"; case .sales: return "chart.line.uptrend.xyaxis"; case .custom: return "slider.horizontal.3"; case .interview: return "graduationcap"; case .behavioralInterview: return "bubble.left.and.bubble.right"; case .codingInterview: return "curlybraces"; case .systemDesign: return "cpu"; case .caseInterview: return "chart.bar.xaxis"; case .recruiterScreen: return "person.crop.rectangle.badge.checkmark"; case .recruiting: return "briefcase"; case .teamMeet: return "video"; case .lecture: return "books.vertical" }
     }
     var instruction: String {
         switch self {
+        case .presentation: return "Display the user’s saved script locally. This mode does not request AI answers."
         case .general: return "Give a useful, direct answer. Keep it concise unless more detail is requested."
         case .meeting: return "Help with the current discussion. Lead with a short direct answer that is easy to say aloud. Do not invent commitments or personal experience."
         case .coding: return "Explain the coding problem, propose an approach, and give correct readable code when useful. State assumptions and complexity."
@@ -277,7 +278,14 @@ struct ContextFile: Codable, Identifiable, Equatable {
     var name: String
     var text: String
 }
+struct PresentationSettings: Codable {
+    var script = ""
+    var fontSize: Double = 22
+    var readingFontSize: Double { min(40, max(14, fontSize.isFinite ? fontSize : 22)) }
+}
 struct Configuration: Codable {
+    var presentation = PresentationSettings()
+    var automaticUpdates = false
     var profiles: [AIProfile] = []
     var activeProfileID: UUID?
     var customInstruction = ""
@@ -299,10 +307,12 @@ struct Configuration: Codable {
     var computerFirstMigrated = false
     var sonioxAudioConsent = false
     var speechCountry = "MY"
-    enum CodingKeys: String, CodingKey { case profiles, activeProfileID, customInstruction, mode, language, outputLanguage, microphone, systemAudio, localSpeechOnly, captureProtection, overlayOpacity, onboardingCompleted, contextFiles, aboutMe, modePreferences, speechBackend, localModelPath, mixedLanguageHint, computerFirstMigrated, speechCountry, sonioxAudioConsent }
+    enum CodingKeys: String, CodingKey { case presentation, automaticUpdates, profiles, activeProfileID, customInstruction, mode, language, outputLanguage, microphone, systemAudio, localSpeechOnly, captureProtection, overlayOpacity, onboardingCompleted, contextFiles, aboutMe, modePreferences, speechBackend, localModelPath, mixedLanguageHint, computerFirstMigrated, speechCountry, sonioxAudioConsent }
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        presentation = try c.decodeIfPresent(PresentationSettings.self, forKey: .presentation) ?? PresentationSettings()
+        automaticUpdates = try c.decodeIfPresent(Bool.self, forKey: .automaticUpdates) ?? false
         profiles = try c.decodeIfPresent([AIProfile].self, forKey: .profiles) ?? []
         activeProfileID = try c.decodeIfPresent(UUID.self, forKey: .activeProfileID)
         customInstruction = try c.decodeIfPresent(String.self, forKey: .customInstruction) ?? ""

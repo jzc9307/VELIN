@@ -21,10 +21,12 @@ func verifyApp(_ app: URL, manifest: UpdateManifest, requirement: String) throws
     try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R=" + requirement, app.path])
 }
 var safeTarget: URL?
+var reopenAfterFailure = true
 do {
     let verificationOnly = CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--verify-only"
     guard CommandLine.arguments.count == 2 || verificationOnly else { throw UpdateError.invalid("An update plan is required.") }
     let planURL = URL(fileURLWithPath: CommandLine.arguments[verificationOnly ? 2 : 1]); let plan = try JSONDecoder().decode(UpdateInstallPlan.self, from: Data(contentsOf: planURL))
+    reopenAfterFailure = plan.relaunch != false
     let workspace = URL(fileURLWithPath: plan.workspace).standardizedFileURL, target = URL(fileURLWithPath: plan.target).standardizedFileURL, archive = URL(fileURLWithPath: plan.archive).standardizedFileURL
     guard target.pathExtension == "app", target.resolvingSymlinksInPath() == target, workspace.resolvingSymlinksInPath() == workspace, archive.deletingLastPathComponent() == workspace, planURL.standardizedFileURL.deletingLastPathComponent() == workspace, FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else { throw UpdateError.invalid("Move VELIN to a writable Applications folder before updating.") }
     let manifest = try UpdateManifest.verified(plan.envelope)
@@ -50,9 +52,9 @@ do {
     while kill(plan.parentPID, 0) == 0 && Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
     guard kill(plan.parentPID, 0) != 0 else { throw UpdateError.invalid("VELIN stayed open. The existing app was preserved.") }
     try UpdateReplacement.apply(target: target, prepared: prepared, backup: backup) { try verifyApp(target, manifest: manifest, requirement: requirement) }
-    try run("/usr/bin/open", [target.path])
+    if plan.relaunch != false { try run("/usr/bin/open", [target.path]) }
     try "Updated to \(manifest.version). Previous app contents are retained at \(backup.path).".write(to: workspace.appendingPathComponent("result.txt"), atomically: true, encoding: .utf8)
 } catch {
     let app = NSApplication.shared; app.setActivationPolicy(.accessory)
-    let alert = NSAlert(); alert.messageText = "VELIN update wasn’t installed"; alert.informativeText = error.localizedDescription + " Your existing app and local data were preserved."; alert.runModal(); if let safeTarget { try? run("/usr/bin/open", [safeTarget.path]) }; exit(1)
+    let alert = NSAlert(); alert.messageText = "VELIN update wasn’t installed"; alert.informativeText = error.localizedDescription + " Your existing app and local data were preserved."; alert.runModal(); if reopenAfterFailure, let safeTarget { try? run("/usr/bin/open", [safeTarget.path]) }; exit(1)
 }

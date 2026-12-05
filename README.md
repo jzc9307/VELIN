@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="Resources/icon.png" alt="VELIN app logo" width="100" />
+<img src="docs/assets/VELIN-banner-1280x640.png" alt="VELIN: a floating AI assistant for live conversations. Listen to computer audio, review the transcript and press Enter for a concise answer. Free to use; bring your own AI. Illustrated interface." width="1280" />
 
 # VELIN
 
@@ -8,10 +8,10 @@
 
 **Stay in the conversation. Find the words. Keep your own AI.**
 
-A free, open-source desktop assistant for macOS and Windows.<br />
+A free-to-use desktop assistant for macOS and Windows.<br />
 Live questions, concise answers, and your choice of AI — in one compact workspace.
 
-<img src="docs/assets/feature-badges.svg" alt="SwiftUI · Windows EXE · Your own AI · Local speech · Free app · Open source" width="1200" />
+<img src="docs/assets/feature-badges.svg" alt="SwiftUI · Windows EXE · Your own AI · Local speech · Free app · Script mode" width="1200" />
 
 [Quick start](#quick-start) · [Download](#download--install) · [All versions](#all-versions) · [Product tour](#made-for-the-moment) · [Windows guide](docs/WINDOWS.md) · [Development](#build-from-source)
 
@@ -20,13 +20,11 @@ AI provider API usage is billed separately. macOS early release · Windows x64 p
 
 </div>
 
-<p align="center"><img src="docs/assets/readme-banner.svg" alt="VELIN — Your AI. Your freedom. Free and open source." width="1200" /></p>
-
 ---
 
 ## Free means free
 
-**VELIN costs $0 to download and use.** No VELIN account, subscription, or paid feature unlocks. The source is available under the MIT license.
+**VELIN costs $0 to download and use.** No VELIN account, subscription, or paid feature unlocks. From v0.2.2, new VELIN material is copyright © 2026 jzc9307, all rights reserved. See [LICENSE.txt](LICENSE.txt). Earlier MIT-licensed material and third-party components retain their original terms.
 
 You choose the AI connection. Commercial providers bill API usage separately; their chat subscriptions do not include API credits. You can also connect a local model through Ollama, with no VELIN or API subscription. Local models run on your own hardware.
 
@@ -39,7 +37,7 @@ VELIN is built to be a better fit for people who want a free app, their own prov
 - **Answers you can read at a glance.** A short answer first, followed by rounded Say this, Next step and Explain more buttons. Ready buttons reveal content prepared in the same request.
 - **A compact native interface.** A movable floating bar, aligned controls, smooth opening and closing sections, and the original mint/lilac design.
 - **Local history and secure keys.** API keys stay in macOS Keychain through a VELIN-only authenticated component, or Windows Credential Manager. Sessions and notes stay on your device. Relevant context goes to the provider only when you ask.
-- **Source you can inspect and change.** Build your own version and keep using it without a VELIN service account.
+- **Free official app.** Use VELIN without a VELIN service account or subscription. Source visibility does not grant reuse rights for newly licensed material; see [LICENSE.txt](LICENSE.txt).
 
 VELIN is independent software with its own code, artwork, and provider integrations. Broad performance comparisons have not been benchmarked.
 
@@ -59,7 +57,8 @@ Choose an actual published asset below, or upload the prepared local files throu
 <!-- VERSIONS:START -->
 | Version | Status | macOS · Apple Silicon | Windows · x64 |
 | --- | --- | --- | --- |
-| 0.2.1 | Latest | [DMG](https://github.com/jzc9307/VELIN/releases/tag/v0.2.1) | [EXE · preview](https://github.com/jzc9307/VELIN/releases/tag/v0.2.1) |
+| 0.2.2 | Newest · prepared | Not published | Preview · not published |
+| 0.2.1 | Latest | [DMG](https://github.com/jzc9307/VELIN/releases/download/v0.2.1/VELIN-0.2.1-macOS-arm64.dmg) | [EXE · preview](https://github.com/jzc9307/VELIN/releases/download/v0.2.1/VELIN-0.2.1-Windows-x64.exe) |
 | 0.2.0 | Published | [DMG](https://github.com/jzc9307/VELIN/releases/download/v0.2.0/VELIN-0.2.0-macOS-arm64.dmg) | [EXE · preview](https://github.com/jzc9307/VELIN/releases/download/v0.2.0/VELIN-0.2.0-Windows-x64.exe) |
 | 0.1.2 | Published | [DMG](https://github.com/jzc9307/VELIN/releases/download/v0.1.2/VELIN-0.1.2-macOS-arm64.dmg) | [EXE · preview](https://github.com/jzc9307/VELIN/releases/download/v0.1.2/VELIN-0.1.2-Windows-x64.exe) |
 | 0.1.1 | Published | [DMG](https://github.com/jzc9307/VELIN/releases/download/v0.1.1/VELIN-0.1.1-macOS-arm64.dmg) | Not available |
@@ -68,7 +67,14 @@ Choose an actual published asset below, or upload the prepared local files throu
 
 Every published version keeps its own macOS and available Windows links. Newest prepared versions have no invented public download URL. See [release history](docs/RELEASES.md) and [changelog](CHANGELOG.md).
 
-## New in v0.2.1
+## New in v0.2.2
+
+- **Presentation Script.** A local, editable script reader with larger/smaller text, only Mode/Hide/Close in its toolbar, and smooth switching back to the compact assistant.
+- **A stable overlay.** Manual edge resizing is disabled; sections still expand automatically.
+- **Optional automatic updates.** Enable automatic downloads in About. Verified updates wait until you quit before installation.
+- **Inline copyright.** About includes the owner and current license, with [LICENSE.txt](LICENSE.txt) for GitHub.
+
+## Added in v0.2.1
 
 - **Updates inside VELIN.** A launch check, sidebar update card and download-progress screen lead to a verified download and restart. Install this updater-capable version once; future releases need the [signed update assets](docs/UPDATES.md).
 
@@ -154,4 +160,4 @@ Open the inner source folder in VS Code and push it to your chosen repository. U
 
 A release request prepares the next patch, such as **0.1.0 → 0.1.1 → 0.1.2**. Retrying the same prepared release keeps its version. Ordinary Git commits or VS Code Push do not bump the app version.
 
-The Mac app uses system frameworks; the Windows preview bundles .NET, NAudio and System.Speech with their notices. Preserve the bundled provider icon credits and licenses in [THIRD-PARTY.md](THIRD-PARTY.md). VELIN code and original artwork use the [MIT license](LICENSE). See [verification](docs/VERIFICATION.md) for what was actually tested.
+The Mac app uses system frameworks; the Windows preview bundles .NET, NAudio and System.Speech with their notices. Preserve the bundled provider icon credits and licenses in [THIRD-PARTY.md](THIRD-PARTY.md). New VELIN material from v0.2.2 uses the [free-to-use, all-rights-reserved license](LICENSE.txt). Earlier MIT material retains its original terms. See [verification](docs/VERIFICATION.md) for what was actually tested.

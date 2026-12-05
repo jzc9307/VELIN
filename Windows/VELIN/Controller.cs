@@ -78,26 +78,26 @@ internal sealed class Controller : IDisposable
     }
     public void DeleteProfile(Guid id) { CredentialStore.Save(id, ""); Config.Profiles.RemoveAll(p => p.Id == id); if (Config.ActiveProfileId == id) Config.ActiveProfileId = Config.Profiles.FirstOrDefault()?.Id; SaveConfig(); }
     public async Task ToggleListen()
-    {
+    { if(Config.Mode=="Presentation Script"&&!Listening)return;
         if (AudioBusy) return;
         AudioBusy = true; Error = ""; var stop = Listening; Status = stop ? "Stopping audio…" : "Connecting local audio…"; Notify();
         try
         {
             if (stop) { await Task.Run(audio.Stop); ComputerLevel = 0; Status = "Audio stopped"; }
-            else { var snapshot = Config.CaptureSettings(false); await Task.Run(() => audio.Start(snapshot)); Status = "Listening · " + snapshot.SpeechDisplayName; Overlay?.Reveal(); }
+            else { var snapshot = Config.CaptureSettings(false); await Task.Run(() => audio.Start(snapshot)); if(Config.Mode=="Presentation Script"){await Task.Run(audio.Stop);return;} Status = "Listening · " + snapshot.SpeechDisplayName; Overlay?.Reveal(); }
         }
         catch (Exception e) { Error = e.Message; Status = "Audio stopped"; }
         finally { AudioBusy = false; Notify(); }
     }
     public async Task ToggleMicrophone()
-    {
+    { if(Config.Mode=="Presentation Script"&&!MicActive)return;
         if (MicBusy) return; MicBusy = true; var stop = MicActive; MicStatus = stop ? "Stopping mic…" : "Starting mic…"; Notify();
-        try { if (stop) { await Task.Run(micAudio.Stop); MicLevel = 0; MicStatus = "Ready to dictate"; } else { dictation.Begin(Prompt); var snapshot = Config.CaptureSettings(true); await Task.Run(() => micAudio.Start(snapshot)); MicStatus = "Dictating into your question"; Overlay?.Reveal(); Overlay?.FocusPrompt(); } }
+        try { if (stop) { await Task.Run(micAudio.Stop); MicLevel = 0; MicStatus = "Ready to dictate"; } else { dictation.Begin(Prompt); var snapshot = Config.CaptureSettings(true); await Task.Run(() => micAudio.Start(snapshot)); if(Config.Mode=="Presentation Script"){await Task.Run(micAudio.Stop);return;} MicStatus = "Dictating into your question"; Overlay?.Reveal(); Overlay?.FocusPrompt(); } }
         catch (Exception e) { MicStatus = "Mic unavailable"; SetError("Mic dictation: " + e.Message); }
         finally { MicBusy = false; Notify(); }
     }
     public async Task Capture()
-    {
+    { if(Config.Mode=="Presentation Script")return;
         if (Generating || CaptureBusy) return;
         CaptureBusy = true;
         var showMain = Main?.Visible == true; var showOverlay = Overlay?.Visible == true;
@@ -124,7 +124,7 @@ internal sealed class Controller : IDisposable
         return Ask(continueFrom:displayed);
     }
     public async Task Ask(bool notes = false,string? continueFrom=null)
-    {
+    { if(Config.Mode=="Presentation Script")return;
         if (Generating) return;
         var profile = Active; if (profile == null) { Main?.OpenPage("AI Connections"); SetError("Add an AI connection first."); return; }
         var typed = Prompt.Trim(); var fromSpeech = !notes && typed.Length == 0 && Image == null && Heard.Text.Trim().Length > 0;

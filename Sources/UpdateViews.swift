@@ -8,6 +8,8 @@ struct UpdateCard: View {
             if let release = updates.available {
                 HStack(spacing: 6) { Image(systemName: "arrow.down.circle.fill"); Text("Update available").lineLimit(1).fontWeight(.semibold) }.font(.system(size: 11)).foregroundStyle(Ink.mint)
                 Text("VELIN " + release.version).font(.system(size: 13, weight: .semibold))
+                if updates.downloading { Text("Downloading · " + String(Int(updates.progress * 100)) + "%").font(.system(size: 10)).foregroundStyle(Ink.mint) }
+                if updates.ready && updates.automaticUpdates { Text("Ready · installs after you quit").font(.system(size: 10)).foregroundStyle(Ink.mint) }
                 Text(release.notes).font(.system(size: 10)).foregroundStyle(Ink.muted).lineLimit(3)
                 Button { updates.downloadAndRestart() } label: { Text(updates.ready ? "Install & restart" : "Download & restart").font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }.buttonStyle(Press(primary: true)).disabled(busy || updates.downloading)
                 if busy { Text("Stop audio and finish or clear your draft to restart.").font(.system(size: 9)).foregroundStyle(Ink.muted) }

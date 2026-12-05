@@ -55,6 +55,8 @@ private final class UpdateHTTP: NSObject, URLSessionTaskDelegate, URLSessionDown
 }
 
 @MainActor final class AppUpdates: ObservableObject {
+    @Published var automaticUpdates = false
+    private var attemptedAutomaticVersion: String?
     @Published var launching = true
     @Published var checking = false
     @Published var available: UpdateManifest?
@@ -97,10 +99,11 @@ private final class UpdateHTTP: NSObject, URLSessionTaskDelegate, URLSessionDown
     func start() { guard launching, checkTask == nil else { return }; check() }
     func check() {
         guard !checking, !downloading, !ready else { return }
+        attemptedAutomaticVersion = nil
         checking = true; failure = nil; available = nil; envelope = nil; latestPublishedVersion = nil; latestPublishedBuild = nil; status = "Checking GitHub Releases…"
         checkTask = Task {
             let started = Date(), client = UpdateHTTP(); defer { client.close() }
-            defer { checking = false; launching = false; checkTask = nil; lastChecked = Date() }
+            defer { checking = false; launching = false; checkTask = nil; lastChecked = Date(); automaticDownloadIfNeeded() }
             do { try await loadRelease(client) } catch { status = "Couldn’t check for updates"; failure = error.localizedDescription }
             let remaining = 0.55 - Date().timeIntervalSince(started)
             if remaining > 0 { try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000)) }
@@ -114,22 +117,36 @@ private final class UpdateHTTP: NSObject, URLSessionTaskDelegate, URLSessionDown
                 let version = String(release.tag_name.dropFirst()), releaseVersion = try UpdateVersion(version, build: Int.max), current = try UpdateVersion(currentVersion, build: currentBuild)
                 latestPublishedVersion = version
                 guard releaseVersion > current else { status = "You’re up to date"; available = nil; return }
+                let feedURL = "https://github.com/jzc9307/VELIN/releases/download/\(release.tag_name)/VELIN-macOS-arm64-appcast.xml"
+                let hasFeed = release.assets.contains(where: { $0.name == "VELIN-macOS-arm64-appcast.xml" && $0.browser_download_url == feedURL })
                 let expected = "https://github.com/jzc9307/VELIN/releases/download/\(release.tag_name)/VELIN-update.json"
-                guard release.assets.contains(where: { $0.name == "VELIN-update.json" && $0.browser_download_url == expected }) else {
+                guard hasFeed || release.assets.contains(where: { $0.name == "VELIN-update.json" && $0.browser_download_url == expected }) else {
                     if try UpdateVersion(version, build: 1) > current { throw UpdateError.invalid("This release has no signed in-app update. Use its GitHub download instead.") }
                     status = "You’re up to date"; return
                 }
-                let signed = try await client.small(URL(string: expected)!), manifest = try UpdateManifest.verified(signed)
+                let received = try await client.small(URL(string: hasFeed ? feedURL : expected)!)
+                let signed = try hasFeed ? UpdateFeed.envelope(received) : received
+                let manifest = try UpdateManifest.verified(signed)
                 guard manifest.version == version, release.assets.contains(where: { $0.name == manifest.mac.name && $0.browser_download_url == manifest.mac.url }) else { throw UpdateError.invalid("Release and signed update versions differ.") }
                 latestPublishedBuild = manifest.build
                 if try manifest.parsedVersion > current { available = manifest; envelope = signed; status = "A little more clarity is ready." }
                 else { available = nil; status = "You’re up to date" }
     }
-    func downloadAndRestart() {
+    func automaticDownloadIfNeeded() {
+        guard automaticUpdates, !checking, !downloading, !ready, canRestart(), let manifest = available else { return }
+        let id = manifest.version + "." + String(manifest.build)
+        guard attemptedAutomaticVersion != id else { return }
+        attemptedAutomaticVersion = id; downloadAndRestart(background: true)
+    }
+    func installPendingOnQuit() {
+        guard automaticUpdates, ready, canRestart() else { return }
+        install(relaunch: false)
+    }
+    func downloadAndRestart(background: Bool = false) {
         guard !installed, !downloading, let manifest = available, envelope != nil else { return }
         guard canRestart() else { failure = "Stop Listen/Mic, finish the answer, and send or clear your draft before restarting."; return }
         if ready { install(); return }
-        presentingDownload = true; downloading = true; failure = nil; progress = 0; status = "Downloading VELIN \(manifest.version)…"
+        presentingDownload = !background; downloading = true; failure = nil; progress = 0; status = "Downloading VELIN \(manifest.version)…"
         downloadTask = Task {
             defer { downloading = false; http?.close(); http = nil; downloadTask = nil }
             do {
@@ -143,12 +160,13 @@ private final class UpdateHTTP: NSObject, URLSessionTaskDelegate, URLSessionDown
                 try await Task.detached { try manifest.verifyFile(file, artifact: manifest.mac) }.value
                 try Task.checkCancellation()
                 archive = file; ready = true
-                if canRestart() { install() } else { status = "Ready when you are"; failure = "Stop Listen and Mic and finish the current answer, then install and restart." }
+                if background { status = "Downloaded · installs after you quit VELIN" }
+                else if canRestart() { install() } else { status = "Ready when you are"; failure = "Stop Listen and Mic and finish the current answer, then install and restart." }
             } catch { failure = (error is CancellationError || (error as NSError).code == NSURLErrorCancelled) ? "Download cancelled. Your app was preserved." : error.localizedDescription; status = "Your current app is ready to use"; ready = false }
         }
     }
     func cancelDownload() { http?.cancel(); downloadTask?.cancel(); presentingDownload = false }
-    private func install() {
+    private func install(relaunch: Bool = true) {
         guard !installed, canRestart(), let envelope, let workspace, let archive else { return }
         do {
             let target = Bundle.main.bundleURL.standardizedFileURL
@@ -159,11 +177,11 @@ private final class UpdateHTTP: NSObject, URLSessionTaskDelegate, URLSessionDown
             guard verify.terminationStatus == 0 else { throw UpdateError.invalid("The updater signature changed. Reinstall from the verified release.") }
             if !FileManager.default.fileExists(atPath: copy.path) { try FileManager.default.copyItem(at: helper, to: copy) }
             else if try UpdateManifest.hash(copy) != UpdateManifest.hash(helper) { throw UpdateError.invalid("The staged updater changed. Download this update again.") }
-            let plan = UpdateInstallPlan(target: target.path, parentPID: ProcessInfo.processInfo.processIdentifier, currentVersion: currentVersion, currentBuild: currentBuild, envelope: envelope, archive: archive.path, workspace: workspace.path)
+            let plan = UpdateInstallPlan(target: target.path, parentPID: ProcessInfo.processInfo.processIdentifier, currentVersion: currentVersion, currentBuild: currentBuild, envelope: envelope, archive: archive.path, workspace: workspace.path, relaunch: relaunch)
             let planURL = workspace.appendingPathComponent("plan.json"); try JSONEncoder().encode(plan).write(to: planURL, options: .atomic); try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: planURL.path)
             try prepareRestart()
             let process = Process(); process.executableURL = copy; process.arguments = [planURL.path]; try process.run()
-            installed = true; status = "Restarting into your new version…"; restart()
+            installed = true; status = relaunch ? "Restarting into your new version…" : "Installing after VELIN quits…"; if relaunch { restart() }
         } catch { failure = error.localizedDescription; status = "Couldn’t install this update" }
     }
 }

@@ -12,3 +12,7 @@ python3 "$SOURCE/Tests/run_transport.py" "$CACHE/profile-regression"
 
 xcrun swiftc -swift-version 5 -module-cache-path "$CACHE/swift-cache" -parse-as-library "$SOURCE/Sources/UpdateTrust.swift" "$SOURCE/Sources/UpdateProtocol.swift" "$SOURCE/Tests/UpdateTests.swift" -o "$CACHE/update-tests"
 "$CACHE/update-tests"
+
+# Saved script and legacy settings remain compatible across mode changes.
+xcrun swiftc -swift-version 5 -module-cache-path "$CACHE/swift-cache" -parse-as-library "$SOURCE/Sources/Models.swift" "$SOURCE/Sources/VisibilityTransition.swift" "$SOURCE/Tests/PresentationTests.swift" -o "$CACHE/presentation-tests"
+"$CACHE/presentation-tests"

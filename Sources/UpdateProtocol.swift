@@ -62,6 +62,7 @@ enum UpdateNetworkPolicy {
 struct UpdateInstallPlan: Codable {
     let target: String, parentPID: Int32, currentVersion: String, currentBuild: Int
     let envelope: Data, archive: String, workspace: String
+    var relaunch: Bool? = true
 }
 /// Same-directory moves preserve the app bundle's outer identity. Validation
 /// failure restores the exact previous Contents; backup is retained on success.
@@ -76,5 +77,29 @@ enum UpdateReplacement {
             if files.fileExists(atPath: contents.path) { try? files.moveItem(at: contents, to: failed) }
             try files.moveItem(at: backup, to: contents); throw error
         }
+    }
+}
+
+// The XML is a transport wrapper, never a second source of executable trust.
+// Verify its embedded P-256 descriptor before using any URL, size or version.
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
+enum UpdateFeed {
+    static func envelope(_ data: Data) throws -> Data {
+        guard data.count <= 262144, let xml = String(data: data, encoding: .utf8), !xml.uppercased().contains("<!DOCTYPE"), !xml.uppercased().contains("<!ENTITY") else { throw UpdateError.invalid("Invalid update appcast.") }
+        let delegate = FeedReader(), parser = XMLParser(data: data)
+        parser.shouldProcessNamespaces = true; parser.shouldResolveExternalEntities = false; parser.delegate = delegate
+        guard parser.parse(), delegate.count == 1, let signed = Data(base64Encoded: delegate.value.trimmingCharacters(in: .whitespacesAndNewlines)), signed.count <= 65536 else { throw UpdateError.invalid("The appcast has no valid signed update descriptor.") }
+        return signed
+    }
+    private final class FeedReader: NSObject, XMLParserDelegate {
+        var count = 0, value = "", reading = false
+        func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String]) {
+            if name == "signedManifest", namespaceURI == "https://velin.app/updates/v1" { count += 1; reading = true }
+            else if reading { parser.abortParsing() }
+        }
+        func parser(_ parser: XMLParser, foundCharacters string: String) { if reading { value += string } }
+        func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) { if name == "signedManifest" { reading = false } }
     }
 }

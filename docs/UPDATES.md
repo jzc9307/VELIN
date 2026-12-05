@@ -2,6 +2,8 @@
 
 VELIN 0.2.1 build 7 is the first updater-capable build. Existing installations need this release installed once. Later updater-capable versions check public GitHub Releases during the launch animation, then show a compact update card above the AI provider card. No GitHub account, token or source checkout is needed.
 
+From v0.2.2, enable **Download updates automatically** in About to download a verified release when the app is idle. Quit VELIN after it is ready and the helper installs it while the app is closed. The new version opens the next time you launch VELIN. The preference is off by default.
+
 Click **Download & restart** to download the platform's prebuilt app. The progress screen shows actual received bytes, supports cancellation, and verifies the signed release descriptor, artifact length and SHA-256 before installing. Stop Listen/Mic, finish the current AI answer and send or clear any question/screenshot draft first; restarting is blocked while they are active. It does not download or install automatically during a meeting.
 
 On Mac, a signed helper validates the app identifier, version/build and the existing local certificate identity, waits for the old process to exit, and replaces only the app bundle contents. Failed replacement validation restores the previous Contents. The previous copy is retained in a hidden `.VELIN-update-….noindex` sibling folder for recovery. A new Developer ID identity requires an explicit migration; this updater does not silently rotate code-signing identities.
@@ -21,12 +23,16 @@ For every published version, upload all of these from `outputs/vX.Y.Z/`:
 - `VELIN-X.Y.Z-Windows-x64.exe` — required by the Windows in-app updater.
 - `VELIN-X.Y.Z-Windows-x64.zip` — portable bundle with guides and notices.
 - `VELIN-X.Y.Z-source.zip`.
-- **`VELIN-update.json` — required to authenticate the update.**
+- **`VELIN-macOS-arm64-appcast.xml`** — Mac feed containing the signed descriptor.
+- **`VELIN-update.json`** — required for v0.2.1 Mac clients and the Windows preview.
+- `LICENSE.txt`.
 - `SHA256SUMS.txt`.
 
 Use the prepared version's exact tag (`vX.Y.Z`), keep the generated names, and publish a normal stable Release as **Latest** after every asset is uploaded. A Git push alone does not publish an app update. A draft, prerelease, missing descriptor, incomplete download or invalid signature cannot trigger installation. Do not manually edit the signed descriptor or replace an already published artifact. Package again before publication if its artifacts change, preserving older local preparations first.
 
 Release notes and artifact URLs live inside the signed descriptor; no automatic executable code is fetched from the source repository. Download redirects are limited to HTTPS GitHub release hosts and carry no API credentials. Checks are bounded and offline launch remains usable. Both platforms reject older versions/builds and unknown signing keys. Same-version build updates work only when the release was not already published; normal future releases should advance the semantic version.
+
+The Mac feed and app ZIP follow the same two-file layout as Stillroom. VELIN uses its own P-256 update signature, so its XML is read by VELIN rather than Sparkle. Upload the JSON too so older VELIN clients and Windows can verify updates.
 
 ## Signing continuity
 

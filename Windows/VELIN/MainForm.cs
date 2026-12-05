@@ -26,6 +26,7 @@ internal sealed class MainForm : Form
         updateButton=new ClickButton("Check now",()=>Run(()=>state.Updates.Available==null?state.Updates.Check():state.Updates.DownloadAndRestart()),true);updateButton.SetBounds(10,89,144,34);updateCard.Controls.Add(updateButton);
         var providerCard=Theme.Label((state.Active?.Provider??"No AI connected")+"\n"+(state.Active?.Model??"Add your first connection"),10,Theme.Muted);providerCard.AutoSize=false;providerCard.SetBounds(22,155,150,43);footer.Controls.Add(providerCard);
         updateScreen=new UpdateScreen(state.Updates);Controls.Add(updateScreen);updateScreen.BringToFront();state.Updates.Changed+=RefreshUpdates;
+        state.Updates.AutomaticUpdates=state.Config.AutomaticUpdates;
         state.Updates.CanRestart=()=>!state.Listening&&!state.AudioBusy&&!state.MicActive&&!state.MicBusy&&!state.Generating&&string.IsNullOrWhiteSpace(state.Prompt)&&state.Image==null;
         state.Updates.PrepareRestart=()=>{state.SaveSession();state.SaveConfig();};
         state.Updates.Restart=()=>{state.Quitting=true;state.SaveSession();Application.Exit();};
@@ -33,6 +34,8 @@ internal sealed class MainForm : Form
         foreach (var item in new[] { "Overview", "Conversation", "History", "AI Connections", "Personalization", "Audio & Permissions", "Privacy", "About" }) { var name = item; var button = new ClickButton(name, () => OpenPage(name)) { Width = 164, Height = 38 }; navigation.Controls.Add(button); }
         navigation.Controls.Add(new ClickButton("Open assistant", () => state.Overlay?.Reveal(), true) { Width = 164 });
         navigation.Controls.Add(new ClickButton("Quit VELIN", Quit) { Width = 164 });
+        automaticUpdateTimer.Tick += (_, _) => Run(state.Updates.TryAutomaticDownload);
+        automaticUpdateTimer.Start();
         state.Changed += RefreshState; Shown += async (_, _) => { OpenPage("Overview"); RefreshUpdates(); await state.Updates.Check(); };
         FormClosing += (_, e) => { if (!state.Quitting) { e.Cancel = true; Hide(); state.Overlay?.Reveal(); } };
     }
@@ -45,6 +48,7 @@ internal sealed class MainForm : Form
         if(aboutRefresh!=null)aboutRefresh.Enabled=!updates.Checking&&!updates.Downloading&&!updates.Ready;
         if(aboutDownload!=null){aboutDownload.Visible=updates.Available!=null;aboutDownload.Text=updates.Ready?"Install & restart":"Download & restart";aboutDownload.Enabled=!updates.Downloading&&updates.CanRestart();}
     }
+    readonly System.Windows.Forms.Timer automaticUpdateTimer = new() { Interval = 3000 };
     void Quit() { state.Quitting = true; Application.Exit(); }
     void Safe(Action action) { try { action(); } catch (Exception e) { state.SetError(e.Message); MessageBox.Show(this, e.Message, "VELIN", MessageBoxButtons.OK, MessageBoxIcon.Information); } }
     async void Run(Func<Task> action) { try { await action(); } catch (Exception e) { state.SetError(e.Message); } }
@@ -159,11 +163,12 @@ internal sealed class MainForm : Form
     void About()
     {
         var flow=Page("About VELIN",$"Installed v{AppUpdates.Version} · Build {AppUpdates.Build} · Windows x64 preview");
-        flow.Controls.Add(Wrap("Free and open source. No VELIN subscription.",Theme.Mint));
+        flow.Controls.Add(Wrap("Free to use. No VELIN subscription.",Theme.Mint));
         aboutVersionStatus=Wrap(state.Updates.VersionStatus,Theme.Mint);flow.Controls.Add(aboutVersionStatus);aboutLatest=Wrap("",Theme.Muted);flow.Controls.Add(aboutLatest);aboutChecked=Wrap("",Theme.Muted);flow.Controls.Add(aboutChecked);
-        var actions=Theme.Row();aboutRefresh=new ClickButton("Refresh",()=>Run(state.Updates.Check));actions.Controls.Add(aboutRefresh);aboutDownload=new ClickButton("Download & restart",()=>Run(state.Updates.DownloadAndRestart),true);actions.Controls.Add(aboutDownload);flow.Controls.Add(actions);
+        var actions=Theme.Row();aboutRefresh=new ClickButton("Refresh",()=>Run(state.Updates.Check));actions.Controls.Add(aboutRefresh);aboutDownload=new ClickButton("Download & restart",()=>Run(()=>state.Updates.DownloadAndRestart()),true);actions.Controls.Add(aboutDownload);flow.Controls.Add(actions);
+        var automatic=new CheckBox{Text="Download updates automatically; install after quitting",Checked=state.Config.AutomaticUpdates,AutoSize=true,ForeColor=Color.White};automatic.CheckedChanged+=(_,_)=>{state.Config.AutomaticUpdates=automatic.Checked;state.Updates.AutomaticUpdates=automatic.Checked;state.SaveConfig();Run(state.Updates.TryAutomaticDownload);};flow.Controls.Add(automatic);
         flow.Controls.Add(Theme.Label("What’s new in v"+AppUpdates.Version,16,Theme.Mint));flow.Controls.Add(Wrap(AppUpdates.CurrentReleaseNotes,Theme.Muted));
-        flow.Controls.Add(Wrap("Original VELIN code and artwork · MIT license. Provider charges may apply. This Windows build was cross-compiled on macOS. Windows live audio, focus, update/restart and antivirus acceptance still need testing on Windows. It is unsigned.",Theme.Muted));flow.Controls.Add(new ClickButton("Licenses and notices",ShowLicenses));RefreshUpdates();
+        flow.Controls.Add(Wrap("Copyright © 2026 jzc9307. All rights reserved. New material from v0.2.2 is free to use under LICENSE.txt; earlier MIT material and third-party components retain their licenses. Provider charges may apply. This Windows build was cross-compiled on macOS. Windows live audio, focus, update/restart and antivirus acceptance still need testing on Windows. It is unsigned.",Theme.Muted));flow.Controls.Add(new ClickButton("Licenses and notices",ShowLicenses));RefreshUpdates();
     }
     void ShowLicenses() { using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("ThirdPartyNotices"); if (stream == null) { state.SetError("Use the release ZIP for the license notices."); return; } using var reader = new StreamReader(stream); using var window = new Form { Text = "VELIN · Licenses and notices", Size = new Size(760, 560), BackColor = Theme.Background, StartPosition = FormStartPosition.CenterParent }; var text = Theme.Input(reader.ReadToEnd(), true); text.Dock = DockStyle.Fill; text.ReadOnly = true; text.ScrollBars = ScrollBars.None; window.Controls.Add(text); window.ShowDialog(this); }
     void Export() => Safe(() => { using var picker = new SaveFileDialog { Filter = "Markdown|*.md", FileName = "VELIN-session.md" }; if (picker.ShowDialog(this) == DialogResult.OK) File.WriteAllText(picker.FileName, state.Session.Markdown()); });
@@ -177,5 +182,5 @@ internal sealed class MainForm : Form
         void Set(TextBox? box, string text) { if (box != null && box.Text != text) { var caret = box.SelectionStart; box.Text = text; box.SelectionStart = Math.Min(caret, text.Length); } }
         Set(conversation, string.Join("\r\n\r\n", state.Session.Messages.Select(m => (m.Role == "user" ? "You" : "VELIN") + ": " + m.Text))); Set(transcript, string.Join("\r\n", state.Session.Transcript.Select(t => t.Source + ": " + t.Text))); if (state.Generating) Set(notes, state.Session.Notes); Set(status, state.Status + "\r\n" + state.Error + "\r\nMic: " + state.MicStatus);
     }
-    protected override void Dispose(bool disposing) { if (disposing) { state.Changed -= RefreshState; state.Updates.Changed-=RefreshUpdates; } base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { automaticUpdateTimer.Dispose(); state.Changed -= RefreshState; state.Updates.Changed-=RefreshUpdates; } base.Dispose(disposing); }
 }
